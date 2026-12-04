@@ -1,46 +1,41 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Mail, Lock, ArrowRight, User, Check } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
-export default function LoginPage() {
-  const [isSignup, setIsSignup] = useState(false);
-  const [planType, setPlanType] = useState("");
-  const [useCase, setUseCase] = useState("");
+/** Reads optional URL parameters after hydration, so static builds remain safe. */
+function LoginForm() {
+  const [signupOverride, setSignupOverride] = useState<boolean | null>(null);
+  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [confirmPassword, setConfirmPassword] = useState(""); const [authError, setAuthError] = useState(""); const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const isSignup = signupOverride ?? searchParams.get("signup") === "true";
+  const planType = searchParams.get("plan") ?? "";
   
-  useEffect(() => {
-    // Check if this is signup mode
-    const signupParam = searchParams.get('signup');
-    if (signupParam === 'true') {
-      setIsSignup(true);
-    }
-    
-    // Get plan type if present
-    const plan = searchParams.get('plan');
-    if (plan) {
-      setPlanType(plan);
-    }
-    
-    // Get use case if present
-    const usecase = searchParams.get('usecase');
-    if (usecase) {
-      setUseCase(usecase);
-    }
-  }, [searchParams]);
-  
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    // In a real app, this would call an API
-    // For demo purposes, redirect to scan page
-    router.push('/scan');
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault(); setAuthError("");
+    if (!email.includes("@") || password.length < 8) { setAuthError("Enter a valid email and a password with at least 8 characters."); return; }
+    if (isSignup && password !== confirmPassword) { setAuthError("Passwords do not match."); return; }
+    setIsSubmitting(true);
+    try { const client = createBrowserSupabaseClient(); const result = isSignup ? await client.auth.signUp({ email, password }) : await client.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (isSignup && !result.data.session) { setAuthError("Check your email to confirm your account, then sign in."); return; }
+      router.push("/scan");
+    } catch (error) { setAuthError(error instanceof Error ? error.message : "Authentication failed."); } finally { setIsSubmitting(false); }
   };
+  async function socialLogin(provider: "google" | "linkedin_oidc") {
+    setAuthError("");
+    try {
+      const { error } = await createBrowserSupabaseClient().auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin + "/scan" } });
+      if (error) throw error;
+    } catch { setAuthError("This sign-in method is unavailable. Please sign in with email or try again later."); }
+  }
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-purple-50 to-pink-50">
       {/* Background elements */}
@@ -96,6 +91,7 @@ export default function LoginPage() {
                   <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-purple-500" />
                   <Input
                     id="email"
+                    value={email} onChange={(event) => setEmail(event.target.value)} required
                     type="email"
                     placeholder="name@example.com"
                     className="pl-10 border-purple-200 focus:border-purple-400 focus:ring-purple-400"
@@ -118,6 +114,7 @@ export default function LoginPage() {
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-purple-500" />
                   <Input
                     id="password"
+                    value={password} onChange={(event) => setPassword(event.target.value)} required
                     type="password"
                     placeholder="••••••••"
                     className="pl-10 border-purple-200 focus:border-purple-400 focus:ring-purple-400"
@@ -134,6 +131,7 @@ export default function LoginPage() {
                     <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-purple-500" />
                     <Input
                       id="confirm-password"
+                    value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required
                       type="password"
                       placeholder="••••••••"
                       className="pl-10 border-purple-200 focus:border-purple-400 focus:ring-purple-400"
@@ -155,11 +153,11 @@ export default function LoginPage() {
                 </div>
               )}
               
-              <Button 
+              {authError && <p className="text-sm text-red-700">{authError}</p>}<Button disabled={isSubmitting}
                 type="submit" 
                 className="w-full bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-700 hover:to-pink-600 text-white group"
               >
-                {isSignup ? 'Create Account' : 'Sign In'}
+                {isSubmitting ? "Please wait…" : isSignup ? 'Create Account' : 'Sign In'}
                 <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" />
               </Button>
             </form>
@@ -177,7 +175,7 @@ export default function LoginPage() {
               </div>
               
               <div className="mt-6 grid grid-cols-2 gap-3">
-                <Button variant="outline" className="w-full border-purple-200 text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-all duration-200">
+                <Button type="button" onClick={() => socialLogin("google")} variant="outline" className="w-full border-purple-200 text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-all duration-200">
                   <svg className="h-5 w-5 mr-2" viewBox="0 0 24 24">
                     <g transform="matrix(1, 0, 0, 1, 27.009001, -39.238998)">
                       <path fill="#4285F4" d="M -3.264 51.509 C -3.264 50.719 -3.334 49.969 -3.454 49.239 L -14.754 49.239 L -14.754 53.749 L -8.284 53.749 C -8.574 55.229 -9.424 56.479 -10.684 57.329 L -10.684 60.329 L -6.824 60.329 C -4.564 58.239 -3.264 55.159 -3.264 51.509 Z"/>
@@ -188,7 +186,7 @@ export default function LoginPage() {
                   </svg>
                   Google
                 </Button>
-                <Button variant="outline" className="w-full border-purple-200 text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-all duration-200">
+                <Button type="button" onClick={() => socialLogin("linkedin_oidc")} variant="outline" className="w-full border-purple-200 text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-all duration-200">
                   <svg className="h-5 w-5 mr-2 text-[#0A66C2]" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.32 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.79M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"></path>
                   </svg>
@@ -207,7 +205,7 @@ export default function LoginPage() {
                 className="text-purple-600 font-medium hover:text-purple-800 hover:underline transition-colors"
                 onClick={(e) => {
                   e.preventDefault();
-                  setIsSignup(!isSignup);
+                  setSignupOverride(!isSignup);
                 }}
               >
                 {isSignup ? 'Sign in' : 'Sign up for free'}
@@ -228,5 +226,13 @@ export default function LoginPage() {
         </div>
       </footer>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-purple-50" />}>
+      <LoginForm />
+    </Suspense>
   );
 }

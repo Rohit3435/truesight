@@ -1,0 +1,5 @@
+SYNTHETIC TEST DOCUMENT — not a real vacancy.
+Software Developer
+Required: TypeScript, React and PostgreSQL.
+Responsibilities: Build accessible web dashboards and write automated tests.
+Preferred: Python experience.

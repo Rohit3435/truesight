@@ -41,6 +41,9 @@ export default function Home() {
             <Link href="/pricing" className="text-purple-900 hover:text-purple-600 transition-colors">
               Pricing
             </Link>
+            <Link href="/resume-analyzer" className="text-purple-900 hover:text-purple-600 transition-colors">
+              Resume–JD Match
+            </Link>
             <Link 
               href="#documentation" 
               className="text-purple-900 hover:text-purple-600 transition-colors"
@@ -69,6 +72,12 @@ export default function Home() {
 
       <main>
         <HeroSection />
+        <section className="bg-white px-6 py-10">
+          <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-5 rounded-2xl border border-purple-200 bg-purple-50 p-6 sm:flex-row sm:items-center">
+            <div><p className="text-xs font-bold uppercase tracking-widest text-purple-600">Professional analysis</p><h2 className="mt-1 text-2xl font-bold text-purple-950">Resume–JD Matchmaking</h2><p className="mt-2 max-w-2xl text-sm text-purple-800">Compare documented skills, projects, experience and qualifications with a job description using evidence from your documents.</p></div>
+            <Link href="/resume-analyzer" className="shrink-0 rounded-xl bg-purple-700 px-5 py-3 text-sm font-semibold text-white hover:bg-purple-800">Analyze resume match</Link>
+          </div>
+        </section>
         
         {/* How TrueSight Works Section */}
         <section className="py-24 bg-gradient-to-br from-purple-50 to-pink-50 relative">
@@ -285,7 +294,7 @@ export default function Home() {
                   </div>
                   <div>
                     <h3 className="text-xl font-bold text-purple-900 mb-2 group-hover:text-purple-700 transition-colors">Comprehensive Dashboard</h3>
-                    <p className="text-purple-700">Visualize safety analysis with intuitive charts, scores, and actionable recommendations based on our AI's findings.</p>
+                    <p className="text-purple-700">Visualize safety analysis with intuitive charts, scores, and actionable recommendations based on our AI&apos;s findings.</p>
                     <Link href="/pricing" className="inline-flex items-center text-purple-600 font-medium mt-3 hover:text-purple-800 group-hover:underline">
                       Compare plans
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="ml-1 group-hover:translate-x-1 transition-transform">
@@ -333,7 +342,7 @@ export default function Home() {
                   </div>
                   <h3 className="text-xl font-bold text-purple-900 mb-3">Getting Started</h3>
                   <div className="space-y-4 text-purple-800">
-                    <p><strong className="text-purple-700">Landing Page:</strong> Quick access with our tagline "See who they really are — before you trust them."</p>
+                    <p><strong className="text-purple-700">Landing Page:</strong> Quick access with our tagline &quot;See who they really are — before you trust them.&quot;</p>
                     <p><strong className="text-purple-700">Search Bar:</strong> Enter a name, username, or upload a photo to start a scan.</p>
                     <p><strong className="text-purple-700">Scan Input Form:</strong> Fill out a clean form with Name/Handle, Profile Link, and Platform selection.</p>
                   </div>
@@ -432,7 +441,7 @@ export default function Home() {
                     </div>
                     Acceptance of Terms
                   </h3>
-                  <p>By creating an account, accessing our services, or clicking "I agree," you acknowledge that you have read, understood, and agree to be bound by these Terms, our Privacy Policy, and any other policies referenced herein.</p>
+                  <p>By creating an account, accessing our services, or clicking &quot;I agree,&quot; you acknowledge that you have read, understood, and agree to be bound by these Terms, our Privacy Policy, and any other policies referenced herein.</p>
                   <Link href="/signup" className="inline-flex items-center text-purple-300 font-medium mt-4 hover:text-white group-hover:underline">
                     Create an account
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="ml-1 group-hover:translate-x-1 transition-transform">
@@ -448,7 +457,7 @@ export default function Home() {
                     </div>
                     Service Description & User Responsibilities
                   </h3>
-                  <p className="mb-4">TrueSight provides an AI-powered analysis of public data (Open-Source Intelligence or "OSINT") to generate a safety score and behavioral insights about an online profile.</p>
+                  <p className="mb-4">TrueSight provides an AI-powered analysis of public data (Open-Source Intelligence or &quot;OSINT&quot;) to generate a safety score and behavioral insights about an online profile.</p>
                   <p>You agree to use TrueSight only for lawful purposes and must not use it to scan individuals without legitimate reason, harass or stalk any individual, misrepresent findings, or violate privacy rights.</p>
                   <Link href="/use-cases" className="inline-flex items-center text-purple-300 font-medium mt-4 hover:text-white group-hover:underline">
                     Explore legitimate use cases
@@ -465,7 +474,7 @@ export default function Home() {
                     </div>
                     Disclaimers & Limitations
                   </h3>
-                  <p className="mb-4">TrueSight is provided "as is" without warranties of any kind. We do not guarantee accuracy, completeness, or reliability of scan results.</p>
+                  <p className="mb-4">TrueSight is provided &quot;as is&quot; without warranties of any kind. We do not guarantee accuracy, completeness, or reliability of scan results.</p>
                   <p>Our liability for any claims is limited to the amount you paid for services in the twelve months preceding the claim.</p>
                   <Link href="/pricing" className="inline-flex items-center text-purple-300 font-medium mt-4 hover:text-white group-hover:underline">
                     View our pricing plans

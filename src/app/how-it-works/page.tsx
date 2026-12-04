@@ -117,7 +117,7 @@ export default function HowItWorksPage() {
           
           <motion.p className="text-xl text-purple-900/80 max-w-3xl mx-auto">
             Our powerful AI-driven platform analyzes public data to reveal the truth about online profiles.
-            Here's how we help you stay safe in the digital world.
+            Here&apos;s how we help you stay safe in the digital world.
           </motion.p>
           
           <motion.div 
@@ -416,7 +416,7 @@ export default function HowItWorksPage() {
                   </motion.div>
                   <h3 className="text-2xl font-bold mb-4 text-purple-900">Our Privacy Promise</h3>
                   <p className="text-purple-700 mb-6 italic">
-                    "We only analyze what's already public, and we do it responsibly. Your trust is our priority."
+                    &quot;We only analyze what&apos;s already public, and we do it responsibly. Your trust is our priority.&quot;
                   </p>
                   <Button 
                     variant="outline" 

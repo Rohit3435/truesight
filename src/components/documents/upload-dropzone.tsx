@@ -1,0 +1,11 @@
+"use client";
+
+import { DragEvent, useRef } from "react";
+import { FileText, Trash2, UploadCloud } from "lucide-react";
+
+export function UploadDropzone({ label, files, setFiles, accept }: { label: string; files: File[]; setFiles: (files: File[]) => void; accept: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const add = (incoming: File[]) => setFiles([...files, ...incoming.filter((file) => !files.some((existing) => existing.name === file.name && existing.size === file.size))]);
+  const drop = (event: DragEvent<HTMLDivElement>) => { event.preventDefault(); add([...event.dataTransfer.files]); };
+  return <div onDragOver={(event) => event.preventDefault()} onDrop={drop} className="rounded-xl border-2 border-dashed border-purple-200 bg-purple-50/50 p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-purple-950">{label}</p><p className="text-xs text-slate-500">Drop files here or browse · up to 8 files, 4 MB combined upload limit</p></div><button type="button" onClick={() => inputRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-lg bg-purple-700 px-3 py-2 text-xs font-semibold text-white"><UploadCloud size={14} />Browse files</button></div><input ref={inputRef} type="file" multiple accept={accept} className="hidden" onChange={(event) => { add([...(event.target.files ?? [])]); event.currentTarget.value = ""; }} />{files.length > 0 && <div className="mt-3 space-y-2">{files.map((file) => <div key={`${file.name}-${file.size}`} className="flex items-center justify-between gap-3 rounded-lg bg-white p-2 text-xs"><span className="flex min-w-0 items-center gap-2"><FileText size={15} className="shrink-0 text-purple-600" /><span className="truncate">{file.name}</span><span className="shrink-0 text-slate-400">{(file.size / 1024).toFixed(0)} KB</span></span><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((item) => item !== file))} className="text-slate-400 hover:text-red-600"><Trash2 size={14} /></button></div>)}<button type="button" onClick={() => setFiles([])} className="text-xs font-medium text-red-600">Clear all attachments</button></div>}</div>;
+}

@@ -46,7 +46,7 @@ const HeroSection = () => {
                   className="w-auto h-8"
                   src={logoSrc}
                   alt="TrueSight Logo"
-                  width={100}
+                  width={32}
                   height={32}
                 />
               </a>

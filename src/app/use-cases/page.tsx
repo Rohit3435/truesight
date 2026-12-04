@@ -88,7 +88,7 @@ export default function UseCasesPage() {
           How TrueSight Keeps You Safe
         </h1>
         <p className="text-xl text-purple-800 max-w-3xl mx-auto">
-          In today's digital world, trust is precious and risk is real. 
+          In today&apos;s digital world, trust is precious and risk is real.
           See how our AI-powered analysis helps you make safer decisions in different scenarios.
         </p>
       </section>
@@ -122,7 +122,7 @@ export default function UseCasesPage() {
                 
                 {/* Testimonial */}
                 <div className="bg-gradient-to-br from-purple-100/80 to-pink-100/80 p-5 rounded-lg border border-purple-200 mb-6 shadow-inner">
-                  <p className="italic text-sm mb-3 text-purple-800">"{useCase.testimonial.quote}"</p>
+                  <p className="italic text-sm mb-3 text-purple-800">&quot;{useCase.testimonial.quote}&quot;</p>
                   <p className="text-sm text-purple-600 font-medium">— {useCase.testimonial.author}</p>
                 </div>
                 

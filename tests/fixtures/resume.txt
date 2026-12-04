@@ -1,0 +1,6 @@
+SYNTHETIC TEST DOCUMENT — not a real candidate.
+Alex Example, software developer.
+Skills: TypeScript, React, Next.js, PostgreSQL, automated testing.
+Project: Built a Next.js dashboard with authenticated PostgreSQL queries and Playwright tests.
+Experience: Two years building web applications. No professional Python experience is documented.
+Education: Bachelor of Computer Science.

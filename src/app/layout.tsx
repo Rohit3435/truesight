@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { AccountNav } from "@/components/nav/account-nav";
+import { isDevGuestModeEnabled } from "@/lib/dev-guest/config";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -34,6 +36,8 @@ export default function RootLayout({
         className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}
       >
         <ThemeProvider>
+          <AccountNav />
+          {isDevGuestModeEnabled() && <div className="fixed bottom-3 left-3 z-[60] rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 shadow">Development Guest Mode · isolated test data</div>}
           {children}
         </ThemeProvider>
       </body>

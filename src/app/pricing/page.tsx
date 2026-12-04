@@ -131,7 +131,7 @@ export default function PricingPage() {
               
               {/* Features List */}
               <div className="p-6 bg-white/50 border-t border-purple-100">
-                <h3 className="font-semibold mb-4 text-purple-800">What's included:</h3>
+                <h3 className="font-semibold mb-4 text-purple-800">What&apos;s included:</h3>
                 <ul className="space-y-3">
                   {plan.features.map((feature, index) => (
                     <li key={index} className="flex items-start">
@@ -171,13 +171,13 @@ export default function PricingPage() {
           <div className="bg-white/80 backdrop-blur-sm p-6 rounded-xl border border-purple-100 shadow-md hover:shadow-xl transition-all duration-300 hover:border-purple-200">
             <h3 className="text-xl font-semibold mb-3 text-purple-800">Do you offer refunds?</h3>
             <p className="text-purple-700">
-              We offer a 7-day money-back guarantee for new Pro and Business subscribers if you're not satisfied with our service.
+              We offer a 7-day money-back guarantee for new Pro and Business subscribers if you&apos;re not satisfied with our service.
             </p>
           </div>
           <div className="bg-white/80 backdrop-blur-sm p-6 rounded-xl border border-purple-100 shadow-md hover:shadow-xl transition-all duration-300 hover:border-purple-200">
             <h3 className="text-xl font-semibold mb-3 text-purple-800">What data do you collect?</h3>
             <p className="text-purple-700">
-              We only analyze public data available on the internet. We don't store personal information longer than necessary and never share your search history.
+              We only analyze public data available on the internet. We don&apos;t store personal information longer than necessary and never share your search history.
             </p>
           </div>
         </div>

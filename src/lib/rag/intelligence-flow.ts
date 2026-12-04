@@ -1,0 +1,56 @@
+import "server-only";
+import type { Evidence } from "@/types/analysis";
+import { buildIntelligenceCorpus, type IntelligenceChunk } from "./intelligence-corpus";
+import { planIntelligence } from "@/lib/analysis/intelligence-plan";
+import { createIntelligenceReport } from "@/lib/analysis/intelligence-engine";
+import { reasonAboutRetrieval } from "./query-reasoning";
+import { intelligenceConfig } from "@/lib/analysis/intelligence-config";
+
+export interface IntelligenceIndex {
+  checkpoint?: { load(key: string): Promise<unknown>; save(key: string, value: unknown): Promise<void> };
+  store(chunks: IntelligenceChunk[]): Promise<void>;
+  search(question: string, count: number): Promise<Array<{ evidenceId: string; content: string }>>;
+}
+
+/** Shared orchestration keeps guest and authenticated analysis behavior consistent. */
+export async function analyzeIntelligence(raw: Evidence[], index: IntelligenceIndex, progress?: (message: string) => Promise<void>) {
+  const corpus = buildIntelligenceCorpus(raw);
+  if (!corpus.chunks.length) throw new Error("No usable public evidence is available. No report was generated.");
+  await progress?.("Understanding profile metadata, recurring themes and public content.");
+  const plan = await planIntelligence(corpus.evidence);
+  await progress?.("Organizing available information.");
+  await index.store(corpus.chunks);
+  const config = intelligenceConfig();
+  await progress?.("Retrieving relevant evidence for category-specific analytical questions.");
+  let searches = await Promise.all(plan.questions.map(async ({ category, question }) => ({ category, question, matches: await index.search(question, config.retrievalPerCategory) })));
+  let candidates = searches.flatMap(search => search.matches);
+  if (!candidates.length) {
+    // Search actual source vocabulary for multilingual/short corpora, still via SQL.
+    const literalQueries = corpus.chunks.slice(0, 12).map(chunk => chunk.content.slice(0, 200));
+    candidates = (await Promise.all(literalQueries.map(query => index.search(query, 2)))).flat();
+  }
+  if (!candidates.length) throw new Error("No relevant public evidence was retrieved.");
+  const initialAllowed = new Set(corpus.evidence.map(item => item.id));
+  if (candidates.some(match => !initialAllowed.has(match.evidenceId))) throw new Error("Retrieved evidence did not belong to this profile analysis.");
+  const reasoning = await reasonAboutRetrieval(plan, candidates, index);
+  searches = await Promise.all(plan.questions.map(async ({ category, question }) => {
+    const query = reasoning.queries.find(item => item.category === category)?.terms.join(" ") || question;
+    return { category, question, matches: await index.search(query, config.retrievalPerCategory) };
+  }));
+  const allowed = new Set(corpus.evidence.map((item) => item.id));
+  if (searches.some((search) => search.matches.some((match) => !allowed.has(match.evidenceId)))) throw new Error("Retrieved evidence did not belong to this profile analysis.");
+  const ids = new Set(searches.flatMap((search) => search.matches.map((match) => match.evidenceId)));
+  // Always supply available profile metadata alongside category retrieval, with its genuine ID.
+  for (const item of corpus.evidence) if (item.evidenceType === "profile") ids.add(item.id!);
+  const ranking = new Map(reasoning.rankedEvidenceIds.map((id, index) => [id, index]));
+  const evidence = corpus.evidence.filter(item => ids.has(item.id!)).sort((a, b) => (ranking.get(a.id!) ?? 100) - (ranking.get(b.id!) ?? 100));
+  if (!evidence.length) throw new Error("No relevant public evidence was retrieved.");
+  const sampling = [
+    `Reviewed ${evidence.length} source items selected from ${corpus.uniqueCount} unique public items. This report covers only the available sample.`,
+    ...(corpus.omittedItems || corpus.omittedChunks ? [`Some collected information was omitted to keep the report focused and within its length limits.`] : []),
+  ];
+  const coverage = { collectedItems: corpus.rawCount, uniqueItems: corpus.uniqueCount, indexedItems: corpus.evidence.length, retrievedItems: evidence.length, indexedChunks: corpus.chunks.length, retrievedChunks: searches.reduce((sum, search) => sum + search.matches.length, 0), suppliedCharacters: 0, categories: searches.map(({ category, question, matches }) => ({ category, question, evidenceIds: [...new Set(matches.map((match) => match.evidenceId))] })) };
+  await progress?.("Synthesizing the intelligence report and checking original-source citations.");
+  const report = await createIntelligenceReport(evidence, corpus.evidence, plan, coverage, sampling, progress, index.checkpoint, searches.flatMap(search => search.matches));
+  return { report, evidence };
+}

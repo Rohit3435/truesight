@@ -1,4 +1,7 @@
-export const aurauiMotion = {
+import type { Variants } from "framer-motion";
+
+// Shared variants keep page animations consistent while preserving type safety.
+export const aurauiMotion: Record<"container" | "item", Variants> = {
   container: {
     hidden: { opacity: 0 },
     visible: {
