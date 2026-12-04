@@ -40,7 +40,7 @@ describe("owned automatic grouped polling", () => {
     mocks.status.mockResolvedValue({ status: "ready" }); mocks.download.mockResolvedValue([]);
     mocks.normalize.mockImplementation(platform => [{ platform, sourceUrl: "https://" + platform + ".com/example", text: "Public project", metadata: { name: platform === "x" ? "Alpha Person" : "Beta Other", username: platform } }]);
     const data = await (await POST(request())).json();
-    expect(data).toMatchObject({ status: "pending", stage: "analyzing" });
+    expect(data).toMatchObject({ status: "complete", reports: [{ platforms: ["instagram"] }, { platforms: ["x"] }] });
     expect(mocks.report.mock.calls[0][0]).toHaveLength(1);
     expect(mocks.index).toHaveBeenCalledWith("user-1", jobId, "jwt", "instagram");
   });

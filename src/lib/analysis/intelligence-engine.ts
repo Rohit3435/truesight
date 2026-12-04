@@ -31,16 +31,23 @@ export function profileOverview(evidence: Evidence[], count: number): Intelligen
 
 const auditSchema = z.object({ assessments: z.array(z.object({ findingPath: z.string(), verdict: z.enum(["supported", "limited", "unsupported"]), reason: z.string() })) });
 
-const referencedOutputSchema = intelligenceOutputSchema.extend({
-  findings: z.array(intelligenceOutputSchema.shape.findings.element.extend({
-    support: z.array(z.object({ evidenceId: z.string(), quoteId: z.string(), explanation: z.string().min(1) })),
+const referencedFindingSchema = intelligenceOutputSchema.shape.findings.element.omit({ evidenceIds: true, section: true, matchStatus: true }).extend({
+  support: z.array(z.object({ evidenceId: z.string(), quoteId: z.string(), explanation: z.string().min(1) })),
+});
+const referencedOutputSchema = z.object({
+  overview: referencedFindingSchema,
+  findings: z.array(referencedFindingSchema.extend({
+    section: z.enum(["bullet", "insight", "presence", "positive", "verify", "cross"]),
+    matchStatus: z.enum(["confirmed-link", "possible-match", "inconsistency", "unavailable"]).nullable(),
   })),
+  conclusion: referencedFindingSchema,
+  limitations: z.array(z.string()),
 });
 
 export async function createIntelligenceReport(evidence: Evidence[], overviewEvidence: Evidence[], plan: IntelligencePlan, coverage: EvidenceCoverage, sampling: string[], progress?: (message: string) => Promise<void>, checkpoint?: { load(key: string): Promise<unknown>; save(key: string, value: unknown): Promise<void> }, retrievedContext?: Array<{ evidenceId: string; content: string }>): Promise<IntelligenceReport> {
   if (!evidence.length) throw new Error("No relevant public evidence was retrieved. No intelligence report was generated.");
   const config = intelligenceConfig();
-  const perItem = Math.floor(config.contextCharacters / evidence.length);
+  const perItem = Math.floor(Math.min(config.contextCharacters, 4200) / evidence.length);
   const sources = evidence.map((item) => ({ id: item.id, platform: item.platform, type: item.evidenceType ?? "post", signals: item.topics, publicationDate: item.publishedAt, collectedAt: item.collectedAt, original: (retrievedContext?.filter(chunk => chunk.evidenceId === item.id).map(chunk => chunk.content.replace(/^\[[^\]]+\] [^\n]+\n/, "")).join("\n") || item.text).slice(0, perItem) }));
   const useQuoteReferences = true;
   const fold = (text: string) => text.normalize("NFC").replace(/\s+/g, " ").trim();
@@ -50,10 +57,16 @@ export async function createIntelligenceReport(evidence: Evidence[], overviewEvi
   const modelSources = sources.map(({ id, platform, type, signals, publicationDate }) => ({ id, platform, type, signals, publicationDate }));
   coverage.suppliedCharacters = quotationSources.reduce((sum, item) => sum + item.quotations.reduce((count, quote) => count + quote.quote.length, 0), 0);
   const overview = profileOverview(overviewEvidence, coverage.indexedItems);
-  const compactInstruction = `Synthesize a detailed, understandable evidence-backed report. Use at most 12 concise, meaningful findings total. For LinkedIn, cover explicit professional experience, education, skills, career progression, achievements, certifications and profile consistency when present; do not invent missing fields. For Instagram and X, cover observable activities, themes, authorship limits and public claims. Every finding needs evidenceIds, support entries from the evidenceId/quoteId catalog, and evidenceStatus exactly one of supported, unverified, inconsistent, insufficient. Use supported only for directly sourced claims, unverified for self-claims needing confirmation, inconsistent for conflicting supplied evidence, and insufficient when evidence cannot establish the claim. Never label a person trustworthy or untrustworthy and never infer psychological traits. Return exactly one overview and one conclusion, with detailed bullets for significant findings. Use only these exact section values: overview, bullet, insight, presence, positive, verify, cross, conclusion. matchStatus is null except cross. Keep findings concise and avoid duplicates. OVERVIEW:${JSON.stringify(overview)} COVERAGE:${JSON.stringify(coverage)} PLAN:${JSON.stringify(plan)} SOURCE METADATA:${JSON.stringify(modelSources)}${quotationInstruction}`;
+  const compactInstruction = `Synthesize a detailed, understandable evidence-backed report. Use at most 4 findings plus the overview and conclusion. Each explanation must be at most 25 words, with one or two supporting quotes and a support explanation of at most 15 words. For LinkedIn, cover explicit professional experience, education, skills, career progression, achievements, certifications and profile consistency when present; do not invent missing fields. For Instagram and X, cover observable activities, themes, authorship limits and public claims. Every finding needs support entries from the evidenceId/quoteId catalog, and evidenceStatus exactly one of supported, unverified, inconsistent, insufficient. Use supported only for directly sourced claims, unverified for self-claims needing confirmation, inconsistent for conflicting supplied evidence, and insufficient when evidence cannot establish the claim. Never label a person trustworthy or untrustworthy and never infer psychological traits. Return the required root overview and conclusion objects, a findings array, and limitations. Findings use only these exact section values: bullet, insight, presence, positive, verify, cross. matchStatus is null except cross. The server derives evidenceIds from support; do not generate an evidenceIds property. Category names are NOT section values. Keep findings concise and avoid duplicates. PROFILE NAMES:${JSON.stringify(overview.profiles.map(({ platform, name, username }) => ({ platform, name, username })))} CATEGORIES:${JSON.stringify(plan.questions.map(item => item.category))} SOURCE METADATA:${JSON.stringify(modelSources)}${quotationInstruction}`;
   let lastError: unknown;
   let report: IntelligenceReport | undefined;
-  const checkpointKey = createHash("sha256").update(JSON.stringify({ version: 6, groqModel: "openai/gpt-oss-120b", sources, plan })).digest("hex");
+  const checkpointKey = createHash("sha256").update(JSON.stringify({ version: 9, groqModel: "openai/gpt-oss-120b", sources, plan })).digest("hex");
+  const audited = intelligenceReportSchema.safeParse(await checkpoint?.load(checkpointKey + ":audited"));
+  if (audited.success) {
+    for (const { finding } of reportFindings(audited.data)) validateFindingEvidence(finding, evidence);
+    console.info("[analysis-cache]", { hit: true });
+    return audited.data;
+  }
   const saved = await checkpoint?.load(checkpointKey);
   if (saved) {
     const parsed = intelligenceReportSchema.safeParse(saved);
@@ -64,13 +77,13 @@ export async function createIntelligenceReport(evidence: Evidence[], overviewEvi
   }
   for (let attempt = 0; !report && attempt < 2; attempt++) {
     try {
-      const raw = JSON.parse(await generateGroqText(compactInstruction + (attempt ? " CORRECT THE PREVIOUS STRUCTURAL ERROR AND RETURN COMPLETE JSON." : ""), INTELLIGENCE_SYSTEM, z.toJSONSchema(useQuoteReferences ? referencedOutputSchema : intelligenceOutputSchema)));
+      const raw = JSON.parse(await generateGroqText(compactInstruction + (attempt ? " PREVIOUS VALIDATION ERROR: " + (lastError instanceof Error ? lastError.message.slice(0, 300) : "Invalid output") + ". Return complete corrected JSON with valid catalog support for every finding." : ""), INTELLIGENCE_SYSTEM, z.toJSONSchema(useQuoteReferences ? referencedOutputSchema : intelligenceOutputSchema)));
       const referenced = useQuoteReferences ? referencedOutputSchema.parse(raw) : undefined;
       const generated = intelligenceOutputSchema.parse(referenced ? {
-        ...referenced, findings: referenced.findings.map((finding) => ({ ...finding, support: finding.support.map(({ evidenceId, quoteId, explanation }) => {
+        limitations: referenced.limitations, findings: [{ ...referenced.overview, section: "overview", matchStatus: null }, ...referenced.findings, { ...referenced.conclusion, section: "conclusion", matchStatus: null }].map((finding) => ({ ...finding, evidenceIds: [...new Set(finding.support.map(support => support.evidenceId))], support: finding.support.map(({ evidenceId, quoteId, explanation }) => {
           const source = quotationSources.find((item) => item.evidenceId === evidenceId);
           const quotation = source?.quotations.find((item) => item.quoteId === quoteId);
-          if (!quotation || !finding.evidenceIds.includes(evidenceId)) throw new Error("The report selected an unknown or unlinked source quotation.");
+          if (!quotation) throw new Error("The report selected an unknown or unlinked source quotation.");
           return { evidenceId, quote: quotation.quote, explanation };
         }) })),
       } : raw);
@@ -110,5 +123,7 @@ export async function createIntelligenceReport(evidence: Evidence[], overviewEvi
   ...(unsupported.size ? [`${unsupported.size} draft conclusions were withheld because the independent evidence check did not support them.`] : []),
     "This report describes a sample of public information, not private conduct, personal integrity, real-world identity or suitability for employment.",
   ])];
-  return intelligenceReportSchema.parse(report);
+  const validated = intelligenceReportSchema.parse(report);
+  await checkpoint?.save(checkpointKey + ":audited", validated);
+  return validated;
 }

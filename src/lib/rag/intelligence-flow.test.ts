@@ -3,7 +3,6 @@ const mocks = vi.hoisted(() => ({ plan: vi.fn(), report: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/analysis/intelligence-plan", () => ({ planIntelligence: mocks.plan }));
 vi.mock("@/lib/analysis/intelligence-engine", () => ({ createIntelligenceReport: mocks.report }));
-vi.mock("./query-reasoning", () => ({ reasonAboutRetrieval: async () => ({ queries: [], rankedEvidenceIds: [] }) }));
 import { analyzeIntelligence } from "./intelligence-flow";
 const evidence = [{ platform: "x" as const, sourceUrl: "https://x.com/example/status/1", text: "A public professional project" }];
 describe("category-specific intelligence retrieval", () => {
@@ -13,7 +12,7 @@ describe("category-specific intelligence retrieval", () => {
     const index = { store: vi.fn(async (chunks) => { id = chunks[0].evidenceId; }), search: vi.fn(async (_question: string, _count: number) => [{ evidenceId: id, content: "retrieved chunk" }]) };
     mocks.report.mockResolvedValue({ version: 2 });
     await analyzeIntelligence(evidence, index);
-    expect(index.search.mock.calls.map((call) => call[0])).toEqual(["What projects are explicitly described?", "What communication patterns are visible?", "What projects are explicitly described?", "What communication patterns are visible?"]);
+    expect(index.search.mock.calls.map((call) => call[0])).toEqual(["What projects are explicitly described?", "What communication patterns are visible?"]);
     expect(mocks.report.mock.calls[0][0][0].text).toBe(evidence[0].text);
     expect(mocks.report.mock.calls[0][3].categories).toHaveLength(2);
   });

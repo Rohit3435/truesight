@@ -13,6 +13,18 @@ it("enforces section enums and required fields while leaving full bounds to Zod"
   expect(JSON.stringify(wire)).not.toContain('"default"');
 });
 
+it("retries one provider schema failure with the same strict schema and model", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: false, status: 400, headers: new Headers(), json: async () => ({ error: { message: "Generated JSON does not match the expected schema: missing properties experienceAlignment" } }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ finish_reason: "stop", message: { content: '{"experienceAlignment":"Limited evidence"}' } }] }) });
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(generateGroqText("Compare evidence", "Evidence only", { type: "object", properties: { experienceAlignment: { type: "string" } } })).resolves.toContain("experienceAlignment");
+  const bodies = fetchMock.mock.calls.map(call => JSON.parse(call[1].body));
+  expect(bodies).toHaveLength(2);
+  expect(bodies.every(body => body.model === "openai/gpt-oss-120b" && body.response_format.json_schema.strict)).toBe(true);
+  expect(bodies[1].messages[0].content).toContain("Exact schema");
+});
+
 it("fails closed on a rate limit without switching providers or models", async () => {
   const fetchMock = vi.fn()
     .mockResolvedValueOnce({ ok: false, status: 429, headers: new Headers(), json: async () => ({ error: { message: "Rate limit reached for model openai/gpt-oss-120b in organization example on tokens per minute. Try again in 30s" } }) })

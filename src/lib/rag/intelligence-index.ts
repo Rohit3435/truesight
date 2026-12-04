@@ -4,6 +4,8 @@ import { getSupabaseAdmin } from "./supabase";
 import { retrieveChunks } from "./retrieval";
 import type { IntelligenceIndex } from "./intelligence-flow";
 
+const checkpointWrites = new Map<string, Promise<void>>();
+
 /** Uses Supabase full-text columns, ownership filters and a security-invoker RPC. */
 export function authenticatedIntelligenceIndex(userId: string, analysisId: string, token: string, scopeKey = "default"): IntelligenceIndex {
   return {
@@ -13,8 +15,13 @@ export function authenticatedIntelligenceIndex(userId: string, analysisId: strin
         return job.result?.checkpoints?.[scopeKey]?.[key];
       },
       async save(key, value) {
-        const job = await getOwnedJob(userId, analysisId);
-        await updateOwnedJob(userId, analysisId, { result: { ...job.result, checkpoints: { ...job.result?.checkpoints, [scopeKey]: { ...job.result?.checkpoints?.[scopeKey], [key]: value } } } });
+        const previous = checkpointWrites.get(analysisId) ?? Promise.resolve();
+        const write = previous.catch(() => {}).then(async () => {
+          const job = await getOwnedJob(userId, analysisId);
+          await updateOwnedJob(userId, analysisId, { result: { ...job.result, checkpoints: { ...job.result?.checkpoints, [scopeKey]: { ...job.result?.checkpoints?.[scopeKey], [key]: value } } } });
+        });
+        checkpointWrites.set(analysisId, write);
+        try { await write; } finally { if (checkpointWrites.get(analysisId) === write) checkpointWrites.delete(analysisId); }
       },
     },
     async store(chunks) {

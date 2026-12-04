@@ -30,6 +30,8 @@ export type GuestSocialJob = {
   processingUntil?: number;
   progressMessage?: string;
   providerRetries?: number;
+  rateLimitStartedAt?: number;
+  pipelineVersion?: number;
   retryAfter?: number;
   status: "pending" | "running" | "complete" | "failed";
   result?: GuestSocialResult;

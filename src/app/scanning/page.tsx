@@ -31,7 +31,7 @@ export default function ScanningPage() {
         if (cancelled) return;
         if (!response.ok && [429, 500, 502, 503, 504].includes(response.status) && ++failures <= 2) {
           setMessage("Analysis is temporarily busy. Your progress has been saved.");
-          timer = window.setTimeout(poll, 15000 * failures);
+          timer = window.setTimeout(poll, Math.max(1000, Number(result.retryAfterMs) || 2000 * failures));
           return;
         }
         if (!response.ok || result.status === "failed") throw new Error(result.error || "Your report could not be completed. Please try again shortly.");
@@ -44,7 +44,7 @@ export default function ScanningPage() {
         }
         setMessage(result.message || "Analyzing available information.");
         if (Date.now() - started > 15 * 60_000) throw new Error("This analysis is taking longer than expected. Return to the scan form to resume using saved information.");
-        timer = window.setTimeout(poll, Math.min(60000, Math.max(5000, Number(result.retryAfterMs) || 5000)));
+        timer = window.setTimeout(poll, Math.min(60000, Math.max(500, Number(result.retryAfterMs) || (result.stage === "analyzing" ? 500 : 2500))));
       } catch (reason) { if (!cancelled) setError(reason instanceof Error ? reason.message : "Please try again shortly."); }
     };
     void poll();

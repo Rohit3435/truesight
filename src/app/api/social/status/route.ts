@@ -22,6 +22,10 @@ export async function POST(request: Request) {
     const { jobId } = requestSchema.parse(await request.json());
     let job = await getOwnedJob(user.id, jobId);
     if (job.status === "completed" && job.result) return NextResponse.json({ status: "complete", ...job.result });
+    if (job.status === "failed" && job.result?.cachedEvidence?.length && job.result?.pipelineVersion !== 2) {
+      await updateOwnedJob(user.id, jobId, { status: "pending", error_message: null, result: { ...job.result, pipelineVersion: 2, providerRetries: 0, retryAfter: 0, rateLimitStartedAt: undefined } });
+      job = await getOwnedJob(user.id, jobId);
+    }
     if (job.status === "failed") return NextResponse.json({ status: "failed", error: publicError(new Error(job.error_message)) });
     if (job.result?.retryAfter > Date.now()) return NextResponse.json({ status: "pending", stage: "analyzing", message: "Analysis is temporarily busy. Your progress has been saved.", retryAfterMs: job.result.retryAfter - Date.now() });
     if (!await claimAnalysis(user.id, jobId)) return NextResponse.json({ status: "pending", stage: "analyzing", message: "Preparing your report." });
@@ -48,11 +52,14 @@ export async function POST(request: Request) {
       await updateOwnedJob(user.id, jobId, { result: { ...job.result, cachedEvidence: evidence, jobs: publicJobs, partial } });
     }
     const token = request.headers.get("authorization")!.replace(/^Bearer\s+/i, "");
-    const grouped = await advanceGroupedReports(evidence, (job.result?.completedReports ?? []) as GroupReport[], (sources, scope) => analyzeIntelligence(sources, authenticatedIntelligenceIndex(user.id, jobId, token, scope)));
+    const grouped = await advanceGroupedReports(evidence, (job.result?.completedReports ?? []) as GroupReport[], (sources, scope) => analyzeIntelligence(sources, authenticatedIntelligenceIndex(user.id, jobId, token, scope)), { concurrency: 2, save: async reports => {
+      const latest = await getOwnedJob(user.id, jobId);
+      await updateOwnedJob(user.id, jobId, { result: { ...latest.result, pipelineVersion: 2, completedReports: reports, providerRetries: 0, rateLimitStartedAt: undefined } });
+    } });
     const fresh = await getOwnedJob(user.id, jobId);
     if (!grouped.complete) {
       await updateOwnedJob(user.id, jobId, { result: { ...fresh.result, completedReports: grouped.reports } });
-      return NextResponse.json({ status: "pending", stage: "analyzing", jobs: publicJobs, message: `Preparing report ${grouped.reports.length + 1} of ${grouped.groupCount}.` });
+      return NextResponse.json({ status: "pending", stage: "analyzing", jobs: publicJobs, retryAfterMs: 500, message: `Preparing report ${grouped.reports.length + 1} of ${grouped.groupCount}.` });
     }
     const result = { ...grouped.reports[0], reports: grouped.reports, partial, jobs: publicJobs };
     await updateOwnedJob(user.id, jobId, { status: "completed", result });
@@ -61,14 +68,14 @@ export async function POST(request: Request) {
     console.error("[social-status]", error instanceof Error ? error.message : "Unknown failure");
     if (lease) {
       const fresh = await getOwnedJob(lease.userId, lease.jobId);
-      if (error instanceof GroqProviderError && error.retryable && (fresh.result?.providerRetries ?? 0) < 3) {
+      if (error instanceof GroqProviderError && error.retryable && (error.status === 429 ? Date.now() - (fresh.result?.rateLimitStartedAt ?? Date.now()) < 180000 : (fresh.result?.providerRetries ?? 0) < 2)) {
         const retryAfterMs = Math.max(1000, error.retryAfterMs || 30000);
-        await updateOwnedJob(lease.userId, lease.jobId, { result: { ...fresh.result, retryAfter: Date.now() + retryAfterMs, providerRetries: (fresh.result?.providerRetries ?? 0) + 1 } });
+        await updateOwnedJob(lease.userId, lease.jobId, { result: { ...fresh.result, retryAfter: Date.now() + retryAfterMs, rateLimitStartedAt: error.status === 429 ? fresh.result?.rateLimitStartedAt ?? Date.now() : fresh.result?.rateLimitStartedAt, providerRetries: (fresh.result?.providerRetries ?? 0) + (error.status === 429 ? 0 : 1), pipelineVersion: 2 } });
         return NextResponse.json({ status: "pending", stage: "analyzing", message: "Analysis is temporarily busy. Your progress has been saved.", retryAfterMs });
       }
       await updateOwnedJob(lease.userId, lease.jobId, { status: "failed", error_message: publicError(error) });
     }
-    return NextResponse.json({ error: publicError(error) }, { status: error instanceof AuthenticationError ? 401 : error instanceof z.ZodError ? 400 : 500 });
+    return NextResponse.json({ error: publicError(error) }, { status: error instanceof AuthenticationError ? 401 : error instanceof z.ZodError && !lease ? 400 : 500 });
   } finally {
     if (lease) await updateOwnedJob(lease.userId, lease.jobId, { rag_lease_until: null });
   }

@@ -5,6 +5,17 @@ import type { Evidence } from "@/types/analysis";
 import type { IntelligenceReport } from "./intelligence-schema";
 const source = (platform: Evidence["platform"], handle: string, name?: string): Evidence => ({ platform, sourceUrl: platform === "linkedin" ? "https://www.linkedin.com/in/" + handle + "/" : "https://" + (platform === "instagram" ? "www.instagram.com" : "x.com") + "/" + handle + "/", text: "Synthetic identity test fixture, not collected profile evidence.", metadata: name ? { name } : undefined });
 describe("automatic identity grouping", () => {
+  it("runs independent groups concurrently and saves successes before propagating throttling", async () => {
+    const evidence = [source("instagram", "alpha-person"), source("linkedin", "beta-person")];
+    const save = vi.fn();
+    const analyze = vi.fn(async (items: Evidence[]) => {
+      if (items[0].platform === "linkedin") throw new Error("Capacity temporarily busy");
+      return { report: {} as IntelligenceReport, evidence: items };
+    });
+    await expect(advanceGroupedReports(evidence, [], analyze, { concurrency: 2, save })).rejects.toThrow("Capacity temporarily busy");
+    expect(analyze).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenCalledWith([expect.objectContaining({ platforms: ["instagram"] })]);
+  });
   it("recognizes matching URL handles despite missing metadata and tracking queries", () => {
     expect(identityGroups([source("instagram", "narendramodi"), source("linkedin", "narendramodi"), { ...source("x", "narendramodi"), sourceUrl: "https://x.com/narendramodi?lang=en" }])).toEqual([["instagram", "linkedin", "x"]]);
   });

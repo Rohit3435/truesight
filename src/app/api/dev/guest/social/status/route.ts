@@ -25,6 +25,11 @@ export async function POST(request: Request) {
     job = await getGuestSocialJob(jobId, guestToken, ip);
     if (!job) return NextResponse.json({ error: "This analysis has expired. Please return to the scan form." }, { status: 404 });
     if (job.status === "complete" && job.result) return NextResponse.json({ status: "complete", ...job.result });
+    if (job.status === "failed" && (job as GuestSocialJob & { cachedEvidence?: Evidence[] }).cachedEvidence?.length && job.pipelineVersion !== 2) {
+      job.status = "pending"; job.pipelineVersion = 2; job.providerRetries = 0;
+      delete job.error; delete job.retryAfter; delete job.rateLimitStartedAt;
+      await saveGuestSocialJob(job);
+    }
     if (job.status === "failed") return NextResponse.json({ status: "failed", error: publicError(new Error(job.error)) });
     if (job.retryAfter && job.retryAfter > Date.now()) return NextResponse.json({ status: "pending", stage: "analyzing", message: "Analysis is temporarily busy. Your progress has been saved.", retryAfterMs: job.retryAfter - Date.now() });
     release = await claimGuestJob(job.id);
@@ -60,6 +65,7 @@ export async function POST(request: Request) {
       active.groupIds ??= {};
     }
     job.processing = true;
+    job.pipelineVersion = 2;
     job.status = "running";
     await saveGuestSocialJob(job);
     const grouped = await advanceGroupedReports(evidence, active.completedReports ?? [], async (sources, scope) => {
@@ -67,11 +73,14 @@ export async function POST(request: Request) {
       const id = active.groupIds[scope] ??= randomUUID();
       await saveGuestSocialJob(active);
       return analyzeGuestSocialWithRag(sources, id, async message => { console.info("[analysis]", message); active.progressMessage = "Analyzing available information."; await saveGuestSocialJob(active); });
-    });
+    }, { concurrency: 2, save: async reports => {
+      active.completedReports = reports; job!.providerRetries = 0; delete job!.rateLimitStartedAt;
+      await saveGuestSocialJob(active);
+    } });
     active.completedReports = grouped.reports;
     job.providerRetries = 0;
     job.processing = false;
-    if (!grouped.complete) return NextResponse.json({ status: "pending", stage: "analyzing", jobs: job.collectionStatuses, message: `Preparing report ${grouped.reports.length + 1} of ${grouped.groupCount}.` });
+    if (!grouped.complete) return NextResponse.json({ status: "pending", stage: "analyzing", jobs: job.collectionStatuses, retryAfterMs: 500, message: `Preparing report ${grouped.reports.length + 1} of ${grouped.groupCount}.` });
     const first = grouped.reports[0];
     job.result = { ...first, reports: grouped.reports, partial, jobs: job.collectionStatuses } as GuestSocialJob["result"];
     job.status = "complete";
@@ -80,15 +89,16 @@ export async function POST(request: Request) {
     console.error("[guest-social-status]", error instanceof Error ? error.message : "Unknown failure");
     if (job) {
       job.processing = false;
-      if (error instanceof GroqProviderError && error.retryable && (job.providerRetries ?? 0) < 3) {
-        job.providerRetries = (job.providerRetries ?? 0) + 1;
+      if (error instanceof GroqProviderError && error.retryable && (error.status === 429 ? Date.now() - (job.rateLimitStartedAt ?? Date.now()) < 180000 : (job.providerRetries ?? 0) < 2)) {
+        if (error.status === 429) job.rateLimitStartedAt ??= Date.now();
+        else job.providerRetries = (job.providerRetries ?? 0) + 1;
         job.retryAfter = Date.now() + Math.max(1000, error.retryAfterMs || 30000);
         return NextResponse.json({ status: "pending", stage: "analyzing", message: "Analysis is temporarily busy. Your progress has been saved.", retryAfterMs: job.retryAfter - Date.now() });
       }
       job.status = "failed";
       job.error = publicError(error);
     }
-    return NextResponse.json({ status: "failed", error: error instanceof DevGuestDisabledError ? "Not found." : publicError(error) }, { status: error instanceof DevGuestDisabledError ? 404 : error instanceof z.ZodError ? 400 : 500 });
+    return NextResponse.json({ status: "failed", error: error instanceof DevGuestDisabledError ? "Not found." : publicError(error) }, { status: error instanceof DevGuestDisabledError ? 404 : error instanceof z.ZodError && !job ? 400 : 500 });
   } finally {
     if (release) { try { if (job) await saveGuestSocialJob(job); } finally { await release(); } }
   }

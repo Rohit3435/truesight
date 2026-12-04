@@ -17,7 +17,8 @@ function fixture(): IntelligenceReport {
   return { version: 2, profileOverview: profileOverview(evidence, 1), executiveSummary: { overview: { ...finding }, bullets: [] }, keyInsights: [{ ...finding }], publicPresenceAnalysis: [], positiveObservations: [], verificationPoints: [], crossPlatformConsistency: { status: "single-platform", comparisons: [] }, finalConclusion: { ...finding }, evidenceCoverage: { collectedItems: 1, uniqueItems: 1, indexedItems: 1, retrievedItems: 1, indexedChunks: 1, retrievedChunks: 1, suppliedCharacters: 0, categories: [] }, limitations: [] };
 }
 function generatedFixture(draft: IntelligenceReport) {
-  return { limitations: draft.limitations, findings: reportFindings(draft).map(({ path, finding }) => ({ ...finding, support: finding.support.map(({ evidenceId, explanation }) => ({ evidenceId, quoteId: "Q1", explanation })), section: path === 'executiveSummary.overview' ? 'overview' : path.startsWith('executiveSummary.bullets.') ? 'bullet' : path.startsWith('keyInsights.') ? 'insight' : path.startsWith('publicPresenceAnalysis.') ? 'presence' : path.startsWith('positiveObservations.') ? 'positive' : path.startsWith('verificationPoints.') ? 'verify' : path.startsWith('crossPlatformConsistency.') ? 'cross' : 'conclusion', matchStatus: null })) };
+  const result = { limitations: draft.limitations, findings: reportFindings(draft).map(({ path, finding }) => ({ ...finding, support: finding.support.map(({ evidenceId, explanation }) => ({ evidenceId, quoteId: "Q1", explanation })), section: path === 'executiveSummary.overview' ? 'overview' : path.startsWith('executiveSummary.bullets.') ? 'bullet' : path.startsWith('keyInsights.') ? 'insight' : path.startsWith('publicPresenceAnalysis.') ? 'presence' : path.startsWith('positiveObservations.') ? 'positive' : path.startsWith('verificationPoints.') ? 'verify' : path.startsWith('crossPlatformConsistency.') ? 'cross' : 'conclusion', matchStatus: null })) };
+  return { limitations: result.limitations, overview: result.findings.find(item => item.section === "overview"), conclusion: result.findings.find(item => item.section === "conclusion"), findings: result.findings.filter(item => !["overview", "conclusion"].includes(item.section)) };
 }
 const plan = { understanding: "Public software content", themes: ["education"], questions: [] };
 
@@ -73,14 +74,16 @@ describe("public intelligence evidence safeguards", () => {
   });
   it("resumes the audit from a validated draft without regenerating synthesis", async () => {
     const draft = fixture();
-    let saved: unknown;
-    const checkpoint = { load: vi.fn(async () => saved), save: vi.fn(async (_key: string, value: unknown) => { saved = structuredClone(value); }) };
+    const saved = new Map<string, unknown>();
+    const checkpoint = { load: vi.fn(async (key: string) => saved.get(key)), save: vi.fn(async (key: string, value: unknown) => { saved.set(key, structuredClone(value)); }) };
     mocks.generate.mockResolvedValueOnce(JSON.stringify(generatedFixture(draft))).mockRejectedValueOnce(new Error("Temporary audit unavailability"));
     await expect(createIntelligenceReport(sources(), sources(), plan, draft.evidenceCoverage, [], undefined, checkpoint)).rejects.toThrow("Temporary audit");
     mocks.generate.mockResolvedValueOnce(JSON.stringify({ assessments: reportFindings(draft).map(({ path }) => ({ findingPath: path, verdict: "supported", reason: "Checked against original evidence" })) }));
     await expect(createIntelligenceReport(sources(), sources(), plan, draft.evidenceCoverage, [], undefined, checkpoint)).resolves.toMatchObject({ version: 2 });
     expect(mocks.generate).toHaveBeenCalledTimes(3);
     expect(mocks.generate.mock.calls[2][0]).toContain("Audit each finding");
+    await expect(createIntelligenceReport(sources(), sources(), plan, draft.evidenceCoverage, [], undefined, checkpoint)).resolves.toMatchObject({ version: 2 });
+    expect(mocks.generate).toHaveBeenCalledTimes(3);
   });
   it("retries malformed generation then fails without publishing a report", async () => {
     mocks.generate.mockResolvedValue("{not json}");

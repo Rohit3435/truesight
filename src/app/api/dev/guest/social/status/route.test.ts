@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 it("processes ready old collections without incorrectly applying a collection timeout", async () => {
   mocks.status.mockResolvedValue({ status: "ready" });
-  expect(await (await POST(request())).json()).toMatchObject({ status: "pending", stage: "analyzing" });
+  expect(await (await POST(request())).json()).toMatchObject({ status: "complete", reports: [{ platforms: ["instagram"] }, { platforms: ["x"] }] });
   expect(mocks.analyze.mock.calls[0][0].every((item: { platform: string }) => item.platform === "instagram")).toBe(true);
 });
 it("stops waiting for an actually stalled collection and hides internal provider errors", async () => {

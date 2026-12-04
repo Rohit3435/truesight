@@ -4,7 +4,7 @@ The browser calls Next.js routes. AI, collection and service-role credentials ar
 
 ## AI
 
-`src/lib/ai/groq.ts` calls only the Groq chat-completions endpoint, with fixed model `openai/gpt-oss-120b`. Report synthesis, audits, retrieval reasoning and Resume–JD analysis share this client. There is no other model/provider fallback.
+`src/lib/ai/groq.ts` calls only the Groq chat-completions endpoint, with fixed model `openai/gpt-oss-120b`. Report synthesis, audits and Resume–JD analysis share this client. There is no other model/provider fallback.
 
 Requests use strict JSON-schema output, compact prompts and bounded output tokens. A truncated completion is rejected. Server validation checks required properties, bounds and source citations. Retriable provider errors carry bounded cooldowns; social jobs persist retry state and resume checkpoints.
 

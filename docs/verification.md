@@ -1,50 +1,40 @@
 # Verification — 2026-12-04
 
-Deployment readiness: **NOT READY**. No deployment was performed.
+## Report performance fix
 
-## Verified
+Performance fix: verified and ready to deploy. No deployment was performed.
 
-- TypeScript: passes `tsc --noEmit` and the production build's type-checking phase.
-- Lint: `npm run lint` passes.
-- Automated checks: the 103-test suite passes; five restored Groq report-contract/citation tests also pass. No collection or AI requests occur in this suite.
-- Production build: completes successfully, including all 23 generated pages and API routes.
-- Real Groq generation: one opt-in synthetic Resume–JD comparison passed required properties, requirement citations and deterministic percentage bounds using only `openai/gpt-oss-120b`.
-- Live Groq model discovery: configured model is available; no embedding model was exposed.
-- Production runtime smoke: all three guest analysis endpoints return 404 despite explicit opt-in, protected social/resume endpoints and history return 401 without authentication, and the home page contains no guest banner.
-- Supabase Auth settings: email and Google are enabled. End-to-end user sign-in and live two-user RLS isolation were not completed.
-- Collection free-credit endpoint: HTTP 200, enabled free credits verified. No fresh collection was triggered because the database reservation prerequisite is missing.
-- Browser scan form accepts the exact required same-person and different-person three-URL submissions. Errors remain professional, with no collector branding, credentials or internal IDs.
-- Browser standalone Resume Analyzer accepts resume attachment, JD attachment and pasted JD text. Submission reaches the backend and reports the unavailable search service without fabricating a report.
-- Browser mobile scan view at 390 px: no horizontal overflow after the decorative-layout fix; no collector branding appears.
-- The resume production function trace contains PDF workers and is approximately 56 MiB; parsing has no local model/service dependency.
+The former stuck state was caused by the 8,000-token/minute generation limit, three model stages per report, repeated schema/citation repairs, serial identity groups and a five-second polling floor. The optional query-planner response also failed array-bound validation, ending the job after collection was already complete.
 
-## Live results
+The active path now uses one category-specific SQL retrieval pass, Groq synthesis and an independent Groq evidence audit. No planner/model-reranking request remains. Prompt context is capped at 4,200 characters, and token budgets distinguish synthesis from the smaller audit. A token-admission budget permits bounded parallel groups without blindly issuing over-quota requests.
 
-FAIL below means **blocked or not fully verified**, not a mocked success.
+Successful groups and audited reports persist before another group retries. Capacity delays respect actual retry intervals and have a bounded three-minute retry window rather than exhausting a three-attempt counter. Analysis polling uses a 500 ms continuation delay instead of a fixed five seconds. Old failed jobs with collected evidence can resume the corrected pipeline without collection.
 
-| Requirement | Status | Evidence / blocker |
-| --- | --- | --- |
-| Instagram individual report | FAIL | End-to-end report not completed with the new SQL retrieval. |
-| LinkedIn individual report | FAIL | Same database prerequisite. |
-| X/Twitter individual report | FAIL | Same database prerequisite; not all required profiles have usable cached collection data. |
-| Same-person combined report | FAIL | URL submission tested in browser; final collection/retrieval/report blocked. Grouping logic passes automated checks. |
-| Different-person separate reports | FAIL | URL submission tested in browser; final three reports blocked. Automatic isolated grouping passes automated checks. |
-| Mixed identity grouping | FAIL | Logic/checkpoint isolation passes tests; live multi-report result not completed. |
-| Standalone Resume Analyzer | FAIL | Real Groq engine passes independently; website end-to-end retrieval is blocked. |
-| Repeated cached report submissions | FAIL | No newly completed live full-text report was available to validate repeated browser reuse. |
-| Groq-only generation | PASS | Source audit and a real schema/citation-validated generation check. |
-| RAG without retired AI provider | FAIL | Implementation has no active dependency or calls, but the live SQL migration has not been applied. |
-| Collector branding removed | PASS | Browser scan/resume error paths and source review. |
-| Production security | FAIL | Runtime authentication/guest guards pass; live two-user RLS and full OAuth login remain unverified. |
-| Production build | PASS | Complete successful production output. |
+## Measured results
 
-## Exact remaining actions
+| Scenario | Browser time | Server analysis time | Detail |
+| --- | --- | --- | --- |
+| Three separate report tabs | 14.461 s | 9.623 s for the newly generated report | Reused two completed reports; generated the remaining X report. This is not a benchmark of three entirely fresh reports. |
+| Fresh combined Instagram + X report | 9.460 s | 6.724 s | Used existing Narendra Modi source records; produced one probable-identity report with both platforms. |
+| Reopen completed separate-report batch | 0.682 s | No model calls | All three saved reports returned. |
+| Reopen completed combined report | 0.699 s | No model calls | One saved combined report returned. |
 
-1. Sign in to the Supabase dashboard and apply [the consolidated migration](../supabase/migrations/202612040001_full_text_rag.sql). Current diagnostics report missing `document_chunks.scope_key`, `guest_evidence_chunks` and `collection_reservations`. Existing API credentials cannot execute schema SQL.
-2. Run `node --env-file=.env.local scripts/verify-services.mjs` to confirm the three database checks pass.
-3. Finish the specified live browser social scenarios using cached evidence first, or fresh collection only if the verified free-credit reservation permits it. Finish the standalone resume browser report and repeated cached-report checks.
-4. Complete OAuth and two-dedicated-user RLS checks. The optional live RAG test creates and cleans up only its disposable test job.
-5. Revoke/rotate the retired key printed in the earlier conversation. No real environment values are committed.
-6. Follow [deployment configuration and environment names](deployment.md). Deploy only after the remaining live checks pass.
+The combined benchmark used 34 genuine cached source records (13 Instagram, 21 X), not newly scraped data. The analysis selected seven source items. The separate reports retained isolated Instagram, LinkedIn and X evidence and all three remained accessible as tabs on one results page.
 
-The development server is left running at http://localhost:3000. Diagnostic logs, screenshots, build output and the real environment file are excluded from Git.
+Browser checks validated source ownership and quotation matching for every displayed finding in both scenarios. No collector names, API errors or raw evidence IDs appeared in visible report text. Fresh whole batches may still take longer under an account-wide provider quota; 5–15 seconds is not guaranteed when external capacity is exhausted.
+
+No scraping/trigger endpoint was called during these performance checks.
+
+## Verification retained from integration testing
+
+- Supabase full-text migration is available: scoped chunks, guest search table and durable collection reservations.
+- Live two-user retrieval and identity-scope isolation passed. Anonymous retrieval and public guest-table reads were denied. Disposable accounts, job and evidence were cleaned up.
+- Standalone Resume Analyzer completed in the website using resume/JD attachments plus pasted requirements. Required AI fields, recommendations, requirement citations and the deterministic score were displayed.
+- Google sign-in redirected to Google's actual login screen with the configured Supabase callback; a personal account/consent round trip was not performed.
+- Production guest endpoints returned 404, protected APIs returned 401 without authentication, and production had no guest banner. These previously completed checks were not repeated unnecessarily.
+- Updated affected tests: 29 passed. TypeScript, lint and the complete production build passed.
+- No active retired-provider imports, calls, environment settings or generation fallbacks remain.
+
+## Deployment
+
+Follow [the deployment configuration](deployment.md). The performance fix and production build are ready; deployment remains a separate user action. Existing authenticated/guest authorization and source-validation boundaries were preserved. The local server remains at http://localhost:3000.
