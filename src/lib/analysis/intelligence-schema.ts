@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const PROFILE_SUMMARY_VERSION = 3;
+
 export const confidenceSchema = z.enum(["high", "medium", "low", "insufficient"]);
 export const intelligenceFindingSchema = z.object({
   title: z.string().min(1), explanation: z.string().min(1),
@@ -16,6 +18,7 @@ const profileSchema = z.object({
 });
 export const intelligenceReportSchema = z.object({
   version: z.literal(2),
+  summaryVersion: z.number().int().optional(),
   profileOverview: z.object({ profiles: z.array(profileSchema), analyzedAt: z.string(), publicItemsAnalyzed: z.number() }),
   executiveSummary: z.object({ overview: intelligenceFindingSchema, bullets: z.array(intelligenceFindingSchema).max(8) }),
   keyInsights: z.array(intelligenceFindingSchema).max(6),

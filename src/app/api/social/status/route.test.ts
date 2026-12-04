@@ -16,7 +16,7 @@ describe("owned automatic grouped polling", () => {
     vi.clearAllMocks();
     mocks.authenticate.mockResolvedValue({ id: "user-1" }); mocks.claim.mockResolvedValue(true);
     mocks.owned.mockResolvedValue({ status: "running", created_at: new Date().toISOString(), provider_snapshots: snapshots });
-    mocks.report.mockResolvedValue({ report: { version: 2 }, evidence: [] });
+    mocks.report.mockResolvedValue({ report: { version: 2, summaryVersion: 3 }, evidence: [] });
   });
   it("does not contact collection providers for an unowned job", async () => {
     mocks.owned.mockRejectedValue(new Error("Scan job was not found."));

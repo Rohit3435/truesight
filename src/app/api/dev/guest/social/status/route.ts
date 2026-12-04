@@ -8,7 +8,7 @@ import { saveGuestSocialJob, getGuestSocialJob, type GuestSocialJob } from "@/li
 import { analyzeGuestSocialWithRag } from "@/lib/dev-guest/rag";
 import { claimGuestJob } from "@/lib/dev-guest/storage";
 import { GroqProviderError } from "@/lib/ai/groq";
-import { advanceGroupedReports, type GroupReport } from "@/lib/analysis/social-groups";
+import { advanceGroupedReports, cachedGroupReports, hasCurrentSummary, type GroupReport } from "@/lib/analysis/social-groups";
 import { publicError } from "@/lib/http/public-error";
 import type { Evidence } from "@/types/analysis";
 
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local-development";
     job = await getGuestSocialJob(jobId, guestToken, ip);
     if (!job) return NextResponse.json({ error: "This analysis has expired. Please return to the scan form." }, { status: 404 });
-    if (job.status === "complete" && job.result) return NextResponse.json({ status: "complete", ...job.result });
+    if (job.status === "complete" && job.result && (cachedGroupReports(job.result).length === 0 || cachedGroupReports(job.result).every(hasCurrentSummary))) return NextResponse.json({ status: "complete", ...job.result });
     if (job.status === "failed" && (job as GuestSocialJob & { cachedEvidence?: Evidence[] }).cachedEvidence?.length && job.pipelineVersion !== 2) {
       job.status = "pending"; job.pipelineVersion = 2; job.providerRetries = 0;
       delete job.error; delete job.retryAfter; delete job.rateLimitStartedAt;
@@ -37,8 +37,13 @@ export async function POST(request: Request) {
     // Re-read after acquiring the lease to avoid overwriting another poll's completed work.
     job = await getGuestSocialJob(jobId, guestToken, ip);
     if (!job) throw new Error("Analysis expired.");
-    if (job.status === "complete" && job.result) return NextResponse.json({ status: "complete", ...job.result });
+    if (job.status === "complete" && job.result && (cachedGroupReports(job.result).length === 0 || cachedGroupReports(job.result).every(hasCurrentSummary))) return NextResponse.json({ status: "complete", ...job.result });
     const active = job as GuestSocialJob & { cachedEvidence?: Evidence[]; cachedPartial?: boolean; completedReports?: GroupReport[]; groupIds?: Record<string, string> };
+    if (job.status === "complete" && job.result) {
+      active.completedReports = cachedGroupReports(job.result);
+      active.cachedEvidence ??= active.completedReports.flatMap(group => group.evidence);
+      job.status = "pending";
+    }
     let evidence = active.cachedEvidence;
     let partial = active.cachedPartial ?? false;
     if (!evidence) {
@@ -68,19 +73,19 @@ export async function POST(request: Request) {
     job.pipelineVersion = 2;
     job.status = "running";
     await saveGuestSocialJob(job);
-    const grouped = await advanceGroupedReports(evidence, active.completedReports ?? [], async (sources, scope) => {
+    const grouped = await advanceGroupedReports(evidence, active.completedReports ?? [], async (sources, scope, previous) => {
       active.groupIds ??= {};
       const id = active.groupIds[scope] ??= randomUUID();
       await saveGuestSocialJob(active);
-      return analyzeGuestSocialWithRag(sources, id, async message => { console.info("[analysis]", message); active.progressMessage = "Analyzing available information."; await saveGuestSocialJob(active); });
-    }, { concurrency: 2, save: async reports => {
+      return analyzeGuestSocialWithRag(sources, id, async message => { console.info("[analysis]", message); active.progressMessage = "Analyzing available information."; await saveGuestSocialJob(active); }, previous);
+    }, { concurrency: 2, isReusable: hasCurrentSummary, save: async reports => {
       active.completedReports = reports; job!.providerRetries = 0; delete job!.rateLimitStartedAt;
       await saveGuestSocialJob(active);
     } });
     active.completedReports = grouped.reports;
     job.providerRetries = 0;
     job.processing = false;
-    if (!grouped.complete) return NextResponse.json({ status: "pending", stage: "analyzing", jobs: job.collectionStatuses, retryAfterMs: 500, message: `Preparing report ${grouped.reports.length + 1} of ${grouped.groupCount}.` });
+    if (!grouped.complete) return NextResponse.json({ status: "pending", stage: "analyzing", jobs: job.collectionStatuses, retryAfterMs: 500, message: `Preparing report ${grouped.completedCount + 1} of ${grouped.groupCount}.` });
     const first = grouped.reports[0];
     job.result = { ...first, reports: grouped.reports, partial, jobs: job.collectionStatuses } as GuestSocialJob["result"];
     job.status = "complete";

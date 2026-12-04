@@ -8,7 +8,7 @@ import { AuthenticationError, requireAuthenticatedUser } from "@/lib/supabase/au
 import { claimAnalysis, getOwnedJob, updateOwnedJob } from "@/lib/jobs/repository";
 import type { Evidence, SocialPlatform } from "@/types/analysis";
 import { GroqProviderError } from "@/lib/ai/groq";
-import { advanceGroupedReports, type GroupReport } from "@/lib/analysis/social-groups";
+import { advanceGroupedReports, cachedGroupReports, hasCurrentSummary, type GroupReport } from "@/lib/analysis/social-groups";
 import { publicError } from "@/lib/http/public-error";
 
 export const maxDuration = 300;
@@ -21,6 +21,11 @@ export async function POST(request: Request) {
     const user = await requireAuthenticatedUser(request);
     const { jobId } = requestSchema.parse(await request.json());
     let job = await getOwnedJob(user.id, jobId);
+    if (job.status === "completed" && job.result && cachedGroupReports(job.result).some(group => !hasCurrentSummary(group))) {
+      const reports = cachedGroupReports(job.result);
+      await updateOwnedJob(user.id, jobId, { status: "pending", result: { ...job.result, completedReports: reports, cachedEvidence: job.result.cachedEvidence ?? reports.flatMap(group => group.evidence) } });
+      job = await getOwnedJob(user.id, jobId);
+    }
     if (job.status === "completed" && job.result) return NextResponse.json({ status: "complete", ...job.result });
     if (job.status === "failed" && job.result?.cachedEvidence?.length && job.result?.pipelineVersion !== 2) {
       await updateOwnedJob(user.id, jobId, { status: "pending", error_message: null, result: { ...job.result, pipelineVersion: 2, providerRetries: 0, retryAfter: 0, rateLimitStartedAt: undefined } });
@@ -52,14 +57,14 @@ export async function POST(request: Request) {
       await updateOwnedJob(user.id, jobId, { result: { ...job.result, cachedEvidence: evidence, jobs: publicJobs, partial } });
     }
     const token = request.headers.get("authorization")!.replace(/^Bearer\s+/i, "");
-    const grouped = await advanceGroupedReports(evidence, (job.result?.completedReports ?? []) as GroupReport[], (sources, scope) => analyzeIntelligence(sources, authenticatedIntelligenceIndex(user.id, jobId, token, scope)), { concurrency: 2, save: async reports => {
+    const grouped = await advanceGroupedReports(evidence, (job.result?.completedReports ?? []) as GroupReport[], (sources, scope, previous) => analyzeIntelligence(sources, authenticatedIntelligenceIndex(user.id, jobId, token, scope), undefined, previous), { concurrency: 2, isReusable: hasCurrentSummary, save: async reports => {
       const latest = await getOwnedJob(user.id, jobId);
       await updateOwnedJob(user.id, jobId, { result: { ...latest.result, pipelineVersion: 2, completedReports: reports, providerRetries: 0, rateLimitStartedAt: undefined } });
     } });
     const fresh = await getOwnedJob(user.id, jobId);
     if (!grouped.complete) {
       await updateOwnedJob(user.id, jobId, { result: { ...fresh.result, completedReports: grouped.reports } });
-      return NextResponse.json({ status: "pending", stage: "analyzing", jobs: publicJobs, retryAfterMs: 500, message: `Preparing report ${grouped.reports.length + 1} of ${grouped.groupCount}.` });
+      return NextResponse.json({ status: "pending", stage: "analyzing", jobs: publicJobs, retryAfterMs: 500, message: `Preparing report ${grouped.completedCount + 1} of ${grouped.groupCount}.` });
     }
     const result = { ...grouped.reports[0], reports: grouped.reports, partial, jobs: publicJobs };
     await updateOwnedJob(user.id, jobId, { status: "completed", result });

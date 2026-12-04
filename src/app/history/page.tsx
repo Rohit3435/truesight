@@ -59,6 +59,8 @@ export default function HistoryPage() {
       sessionStorage.setItem("resumeReport", JSON.stringify(scan.result));
       router.push("/resume-analyzer");
     } else {
+      sessionStorage.removeItem("guestScanData");
+      sessionStorage.setItem("scanData", JSON.stringify({ jobId: scan.id }));
       sessionStorage.setItem("socialReport", JSON.stringify(scan.result));
       router.push("/results");
     }

@@ -24,6 +24,23 @@ const plan = { understanding: "Public software content", themes: ["education"], 
 
 describe("public intelligence evidence safeguards", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("refreshes only an outdated summary while preserving all other report sections", async () => {
+    const draft = fixture();
+    const wire = generatedFixture(draft);
+    const summaryFinding = { ...wire.overview!, explanation: "The supplied post explicitly describes an educational software activity." };
+    mocks.generate.mockResolvedValueOnce(JSON.stringify({ overview: summaryFinding, bullets: [summaryFinding] })).mockResolvedValueOnce(JSON.stringify({ assessments: [
+      { findingPath: "executiveSummary.overview", verdict: "supported", reason: "Directly sourced." },
+      { findingPath: "executiveSummary.bullets.0", verdict: "supported", reason: "Directly sourced." },
+    ] }));
+    const refreshed = await createIntelligenceReport(sources(), sources(), plan, structuredClone(draft.evidenceCoverage), [], undefined, undefined, undefined, draft);
+    expect(refreshed.summaryVersion).toBe(3);
+    expect(refreshed.executiveSummary.overview.explanation).toContain("explicitly describes");
+    const { executiveSummary: _oldSummary, summaryVersion: _oldVersion, ...oldSections } = draft;
+    const { executiveSummary: _newSummary, summaryVersion: _newVersion, ...newSections } = refreshed;
+    expect(newSections).toEqual(oldSections);
+    expect(mocks.generate.mock.calls[0][0]).toContain("100–150 words");
+    expect(mocks.generate.mock.calls[1][0]).not.toContain("keyInsights.0");
+  });
   it("cleans repeated mentions and hashtags without changing original multilingual evidence", () => {
     const evidence = sources();
     expect(evidence[0].text).toBe(original);

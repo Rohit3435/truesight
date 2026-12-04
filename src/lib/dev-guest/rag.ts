@@ -6,9 +6,10 @@ import { guestIntelligenceIndex } from "./intelligence-index";
 import { storeGuestChunks, retrieveGuestChunks } from "@/lib/rag/guest-retrieval";
 import { chunkText } from "@/lib/rag/chunking";
 import type { Evidence } from "@/types/analysis";
+import type { GroupReport } from "@/lib/analysis/social-groups";
 
-export async function analyzeGuestSocialWithRag(evidence: Evidence[], analysisId: string = randomUUID(), progress?: (message: string) => Promise<void>) {
-  return analyzeIntelligence(evidence, guestIntelligenceIndex(analysisId), progress);
+export async function analyzeGuestSocialWithRag(evidence: Evidence[], analysisId: string = randomUUID(), progress?: (message: string) => Promise<void>, previous?: GroupReport) {
+  return analyzeIntelligence(evidence, guestIntelligenceIndex(analysisId), progress, previous);
 }
 
 export async function analyzeGuestResumeWithRag(resume: string, jobDescription: string): Promise<ResumeReport> {

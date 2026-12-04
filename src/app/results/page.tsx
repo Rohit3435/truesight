@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ReportDashboard } from "@/components/intelligence/report-dashboard";
-import { intelligenceReportSchema } from "@/lib/analysis/intelligence-schema";
+import { intelligenceReportSchema, PROFILE_SUMMARY_VERSION } from "@/lib/analysis/intelligence-schema";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import type { GroupReport } from "@/lib/analysis/social-groups";
 import type { Evidence, SocialReport } from "@/types/analysis";
@@ -40,6 +40,10 @@ export default function ResultsPage() {
           return { ...group, report, platforms: [...new Set(group.evidence.map(item => item.platform))], partial: bundle.partial || group.partial } as GroupReport;
         });
         // Verify identity isolation again when reading browser/history records.
+        if (parsed.some(group => group.report.summaryVersion !== PROFILE_SUMMARY_VERSION) && (sessionStorage.getItem("guestScanData") || sessionStorage.getItem("scanData"))) {
+          router.replace("/scanning");
+          return;
+        }
         if (active) setReports(parsed);
       } catch { if (active) setError("This report could not be opened. Please reopen it from your history or try again."); }
       finally { if (active) setLoading(false); }

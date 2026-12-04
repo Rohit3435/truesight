@@ -14,7 +14,7 @@ beforeEach(() => {
   const snapshots = [{ platform: "instagram", snapshotId: "cached-instagram" }, { platform: "x", snapshotId: "cached-x" }];
   mocks.get.mockResolvedValue({ id: jobId, token: guestToken, ip: "local-development", createdAt: Date.now() - 11 * 60_000, snapshot: snapshots[0], snapshots, profileUrl: "cached profiles", processing: false, status: "running" });
   mocks.download.mockImplementation(async id => [{ url: id.includes("instagram") ? "https://instagram.com/alpha" : "https://x.com/beta", profile_name: id.includes("instagram") ? "Alpha Person" : "Beta Person", biography: "Unit test evidence" }]);
-  mocks.analyze.mockResolvedValue({ report: { version: 2 }, evidence: [] });
+  mocks.analyze.mockResolvedValue({ report: { version: 2, summaryVersion: 3 }, evidence: [] });
 });
 it("processes ready old collections without incorrectly applying a collection timeout", async () => {
   mocks.status.mockResolvedValue({ status: "ready" });

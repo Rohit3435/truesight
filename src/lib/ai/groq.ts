@@ -79,7 +79,7 @@ export async function generateGroqText(prompt: string, systemInstruction?: strin
       const retry = retryAfterMs(response, detail);
       console.error("[groq]", { model: GROQ_MODEL, status: response.status, detail: detail.slice(0, 700), retryAfterMs: retry });
       if (response.status === 400 && schema && /missing properties|Generated JSON does not match|max completion tokens reached/i.test(detail) && attempt === 0) {
-        repair = "\nThe previous generation omitted required properties or was too long. Return a COMPLETE concise object. Limit each explanation to 25 words, at most 6 social findings or 6 resume requirements, and 2 entries per optional array. Exact schema: " + JSON.stringify(schema);
+        repair = "\nThe previous generation omitted required properties or was too long. Return a COMPLETE concise object. Keep the requested overview length; limit other explanations to 25 words, at most 6 social findings or 6 resume requirements, and 2 entries per optional array. Exact schema: " + JSON.stringify(schema);
         continue;
       }
       if (response.status === 429) cooldownUntil = Date.now() + retry;
